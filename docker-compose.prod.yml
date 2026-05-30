@@ -1,0 +1,50 @@
+version: '3.9'
+
+services:
+  oracle:
+    image: gvenzl/oracle-xe:21-slim
+    container_name: recipe-oracle-prod
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_SYS_PASSWORD}
+      APP_USER: ${ORACLE_USER}
+      APP_USER_PASSWORD: ${ORACLE_PASSWORD}
+    volumes:
+      - oracle-data-prod:/opt/oracle/oradata
+    restart: always
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY}/recipe-backend:latest
+    container_name: recipe-backend-prod
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      ORACLE_URL: jdbc:oracle:thin:@oracle:1521/XEPDB1
+      ORACLE_USER: ${ORACLE_USER}
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD}
+      CLAUDE_API_KEY: ${CLAUDE_API_KEY}
+    expose:
+      - "8080"
+    depends_on:
+      oracle:
+        condition: service_healthy
+    restart: always
+
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY}/recipe-frontend:latest
+    container_name: recipe-frontend-prod
+    environment:
+      VITE_API_BASE_URL: ${API_BASE_URL:-http://backend:8080}
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - backend
+    restart: always
+
+volumes:
+  oracle-data-prod:
